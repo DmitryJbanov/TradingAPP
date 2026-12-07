@@ -153,3 +153,43 @@ test("drawing primitive paints every tool and a one-point Fibonacci preview with
   assert.ok(!calls.includes("stroke"));
   renderer.detached();
 });
+
+test("delta bands use total-volume scale and mirror at the right anchor", () => {
+  const renderer = new DrawingsRenderer();
+  const bars = [70, 30, 20, 80, 50, 50].map((volume, i) => {
+    const low = Math.floor(i / 2), high = low + 1;
+    return { time: 100 + i * 60, low, high, volume,
+      open: i % 2 ? high : low, close: i % 2 ? low : high };
+  });
+  const rows: { x: number; width: number; color: string; alpha: number }[] = [];
+  const ctx = {
+    globalAlpha: 1, fillStyle: "", save() {}, restore() {}, beginPath() {},
+    rect() {}, clip() {},
+    fillRect(x: number, _y: number, width: number) {
+      rows.push({ x, width, color: this.fillStyle, alpha: this.globalAlpha });
+    },
+  };
+  renderer.attached({
+    chart: { timeScale: () => ({ logicalToCoordinate: (i: number) => i * 20 }) },
+    series: { priceToCoordinate: (price: number) => 100 - price * 10 },
+    requestUpdate() {},
+  } as unknown as SeriesAttachedParameter<Time>);
+  for (const placement of ["left", "right"] as const) {
+    const profile = { ...defaultProfile, rows: 3, widthPercent: 100, placement,
+      opacity: 100, colorOpacity: {}, autoExtendRight: false, showPoc: false,
+      showVal: false, showVah: false, showValueArea: false,
+      upColor: "#00ff00", downColor: "#ff0000" };
+    renderer.configure([{ id: "p", tool: "volume-profile", color: "#ffffff",
+      points: [{ time: 100, price: 0 }, { time: 400, price: 3 }], profile }], bars, 60);
+    rows.length = 0;
+    renderer.paneViews()[0].renderer()!.draw({
+      useMediaCoordinateSpace: (f: any) => f({ context: ctx, mediaSize: { width: 200, height: 100 } }),
+    } as any);
+    assert.deepEqual(rows.map(r => r.width), [40, 30, 30, 60, 20, 20, 50, 50]);
+    assert.deepEqual(rows.map(r => r.x), placement === "left"
+      ? [0, 40, 70, 0, 60, 80, 0, 50] : [60, 30, 0, 40, 20, 0, 50, 0]);
+    assert.deepEqual(rows.map(r => r.alpha), [1, .55, .25, 1, .55, .25, .55, .25]);
+    assert.deepEqual(rows.map(r => r.color),
+      ["#00ff00", "#00ff00", "#00ff00", "#ff0000", "#ff0000", "#ff0000", "#888888", "#888888"]);
+  }
+});

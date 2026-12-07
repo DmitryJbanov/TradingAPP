@@ -470,18 +470,10 @@ export function DrawingTools({
           y2 = api.series.priceToCoordinate(
             data.low + (row / data.rows) * (data.high - data.low),
           ),
-          magnitude =
-            d.profile?.volume === "delta"
-              ? Math.abs(data.up[row] - data.down[row])
-              : data.bins[row],
-          maximum =
-            d.profile?.volume === "delta"
-              ? Math.max(...data.up.map((v, i) => Math.abs(v - data.down[i])))
-              : data.max,
           rowWidth =
             (right - left) *
             ((d.profile?.widthPercent ?? 100) / 100) *
-            (magnitude / (maximum || 1)),
+            (data.bins[row] / data.max),
           rowLeft = d.profile?.placement === "right" ? right - rowWidth : left;
         if (
           d.profile?.showHistogram !== false &&

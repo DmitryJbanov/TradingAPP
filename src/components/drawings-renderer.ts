@@ -205,9 +205,6 @@ export class DrawingsRenderer implements ISeriesPrimitive<Time> {
             const fullWidth = width * ((settings?.widthPercent ?? 100) / 100),
               right = rangeRight,
               anchor = settings?.placement === "right" ? right : rangeLeft;
-            const deltaMax = Math.max(
-              ...up.map((v, i) => Math.abs(v - down[i])),
-            );
             const alpha = (key: string) =>
               ((settings?.opacity ?? 50) / 100) *
               ((settings?.colorOpacity?.[key] ?? 100) / 100);
@@ -233,12 +230,8 @@ export class DrawingsRenderer implements ISeriesPrimitive<Time> {
                     low + (i / rows) * (high - low),
                   );
                 if (y1 === null || y2 === null || !value) return;
-                const delta = up[i] - down[i],
-                  magnitude =
-                    settings?.volume === "delta" ? Math.abs(delta) : value;
-                const w =
-                    (fullWidth * magnitude) /
-                    (settings?.volume === "delta" ? deltaMax || 1 : max),
+                const delta = up[i] - down[i];
+                const w = (fullWidth * value) / max,
                   left = settings?.placement === "right" ? anchor - w : anchor,
                   h = Math.max(0.5, Math.abs(y2 - y1) * 0.85),
                   top = Math.min(y1, y2);
@@ -252,23 +245,26 @@ export class DrawingsRenderer implements ISeriesPrimitive<Time> {
                   downColor = va
                     ? (settings?.valueAreaDownColor ?? "#90caf9")
                     : (settings?.downColor ?? "#ef7185");
-                if (
-                  settings?.volume === "delta" ||
-                  settings?.volume === "total"
-                ) {
-                  c.globalAlpha = alpha(
-                    settings.volume === "delta" && delta < 0
-                      ? va
-                        ? "valueAreaDownColor"
-                        : "downColor"
-                      : va
-                        ? "valueAreaUpColor"
-                        : "upColor",
-                  );
-                  c.fillStyle =
-                    settings.volume === "delta" && delta < 0
-                      ? downColor
-                      : upColor;
+                if (settings?.volume === "delta") {
+                  const negative = delta < 0;
+                  c.fillStyle = delta === 0 ? "#888888" : negative ? downColor : upColor;
+                  const opacity = negative
+                    ? alpha(va ? "valueAreaDownColor" : "downColor")
+                    : alpha(va ? "valueAreaUpColor" : "upColor");
+                  const band = (from: number, to: number, strength: number) => {
+                    if (to <= from) return;
+                    const x = settings.placement === "right" ? anchor - to : anchor + from;
+                    c.globalAlpha = opacity * strength;
+                    c.fillRect(x, top, to - from, h);
+                  };
+                  const netWidth = fullWidth * Math.abs(delta) / max;
+                  const sideWidth = fullWidth * Math.max(up[i], down[i]) / max;
+                  band(0, netWidth, 1);
+                  band(netWidth, sideWidth, 0.55);
+                  band(sideWidth, w, 0.25);
+                } else if (settings?.volume === "total") {
+                  c.globalAlpha = alpha(va ? "valueAreaUpColor" : "upColor");
+                  c.fillStyle = upColor;
                   c.fillRect(left, top, w, h);
                 } else {
                   c.globalAlpha = alpha(va ? "valueAreaUpColor" : "upColor");
